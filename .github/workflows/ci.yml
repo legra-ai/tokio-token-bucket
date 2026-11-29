@@ -13,6 +13,7 @@ jobs:
   ci:
     uses: legra-ai/github-actions/.github/workflows/cargo-maintenance.yml@0054afde4fb39ced6436eeaed9ed0898514bad61
     with:
+      release-bump: patch
       breaking-change-bump: minor
       crate-name: tokio-token-bucket
       kind: library
