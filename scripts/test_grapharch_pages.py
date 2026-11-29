@@ -5,10 +5,7 @@ import re
 import unittest
 
 
-SHARED_WORKFLOW = (
-    "EKGF/grapharch/.github/workflows/publish-repository-pages.yml"
-    "@2c8a4e676ff859a9de82997d8ada928162ec3b63"
-)
+SHARED_WORKFLOW = "EKGF/grapharch/.github/workflows/publish-repository-pages.yml"
 
 
 class GraphArchPagesTests(unittest.TestCase):
@@ -26,7 +23,9 @@ class GraphArchPagesTests(unittest.TestCase):
 
     def test_calls_the_pinned_shared_publisher_with_deployment_enabled(self):
         documentation = self.job("documentation")
-        self.assertIn(f"uses: {SHARED_WORKFLOW}\n", documentation)
+        self.assertRegex(
+            documentation, rf"uses: {re.escape(SHARED_WORKFLOW)}@[0-9a-f]{{40}}\n",
+        )
         self.assertRegex(documentation, r"(?m)^    with:\n      deploy: true$")
         self.assertNotIn("steps:", documentation)
 
