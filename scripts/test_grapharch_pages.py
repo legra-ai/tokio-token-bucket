@@ -6,6 +6,10 @@ import unittest
 
 
 SHARED_WORKFLOW = "EKGF/grapharch/.github/workflows/publish-repository-pages.yml"
+SHARED_REFERENCE = (
+    rf"(?m)^    uses: {re.escape(SHARED_WORKFLOW)}@[0-9a-f]{{40}}"
+    r"(?:[ \t]+#[^\n]*)?[ \t]*$"
+)
 
 
 class GraphArchPagesTests(unittest.TestCase):
@@ -23,11 +27,21 @@ class GraphArchPagesTests(unittest.TestCase):
 
     def test_calls_the_pinned_shared_publisher_with_deployment_enabled(self):
         documentation = self.job("documentation")
-        self.assertRegex(
-            documentation, rf"uses: {re.escape(SHARED_WORKFLOW)}@[0-9a-f]{{40}}\n",
-        )
+        self.assertRegex(documentation, SHARED_REFERENCE)
         self.assertRegex(documentation, r"(?m)^    with:\n      deploy: true$")
         self.assertNotIn("steps:", documentation)
+
+    def test_future_immutable_pins_allow_automated_release_comments(self):
+        self.assertRegex(
+            f"    uses: {SHARED_WORKFLOW}@{'a' * 40} # v999.0.0\n",
+            SHARED_REFERENCE,
+        )
+        for reference in ("main", "v999.0.0", "a" * 41):
+            with self.subTest(reference=reference):
+                self.assertNotRegex(
+                    f"    uses: {SHARED_WORKFLOW}@{reference} # v999.0.0\n",
+                    SHARED_REFERENCE,
+                )
 
     def test_shared_build_waits_for_the_retained_contract_regression(self):
         contract = self.job("publication-contract")
