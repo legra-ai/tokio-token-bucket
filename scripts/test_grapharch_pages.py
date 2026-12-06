@@ -25,7 +25,7 @@ class GraphArchPagesTests(unittest.TestCase):
         self.assertIsNotNone(match, f"Missing {name} job")
         return match.group(1)
 
-    def test_calls_the_pinned_shared_publisher_with_deployment_enabled(self):
+    def test_calls_the_latest_shared_publisher_with_deployment_enabled(self):
         documentation = self.job("documentation")
         self.assertRegex(documentation, SHARED_REFERENCE)
         self.assertRegex(documentation, r"(?m)^    with:\n      deploy: true$")
@@ -42,6 +42,10 @@ class GraphArchPagesTests(unittest.TestCase):
                     f"    uses: {SHARED_WORKFLOW}@{reference} # v999.0.0\n",
                     SHARED_REFERENCE,
                 )
+
+    def test_regeneration_is_scheduled_and_can_be_triggered_manually(self):
+        self.assertIn("  schedule:", self.workflow)
+        self.assertIn("  workflow_dispatch:", self.workflow)
 
     def test_shared_build_waits_for_the_retained_contract_regression(self):
         contract = self.job("publication-contract")
