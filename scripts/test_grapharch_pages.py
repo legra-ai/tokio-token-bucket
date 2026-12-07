@@ -7,7 +7,7 @@ import unittest
 
 SHARED_WORKFLOW = "EKGF/grapharch/.github/workflows/publish-repository-pages.yml"
 SHARED_REFERENCE = (
-    rf"(?m)^    uses: {re.escape(SHARED_WORKFLOW)}@[0-9a-f]{{40}}"
+    rf"(?m)^    uses: {re.escape(SHARED_WORKFLOW)}@latest"
     r"(?:[ \t]+#[^\n]*)?[ \t]*$"
 )
 
@@ -25,14 +25,14 @@ class GraphArchPagesTests(unittest.TestCase):
         self.assertIsNotNone(match, f"Missing {name} job")
         return match.group(1)
 
-    def test_calls_the_pinned_shared_publisher_with_deployment_enabled(self):
+    def test_calls_the_latest_shared_publisher_with_deployment_enabled(self):
         documentation = self.job("documentation")
         self.assertRegex(documentation, SHARED_REFERENCE)
         self.assertRegex(documentation, r"(?m)^    with:\n      deploy: true$")
         self.assertNotIn("steps:", documentation)
 
-    def test_future_immutable_pins_allow_automated_release_comments(self):
-        self.assertRegex(
+    def test_pinned_publisher_is_rejected(self):
+        self.assertNotRegex(
             f"    uses: {SHARED_WORKFLOW}@{'a' * 40} # v999.0.0\n",
             SHARED_REFERENCE,
         )
@@ -42,6 +42,10 @@ class GraphArchPagesTests(unittest.TestCase):
                     f"    uses: {SHARED_WORKFLOW}@{reference} # v999.0.0\n",
                     SHARED_REFERENCE,
                 )
+
+    def test_regeneration_is_scheduled_and_can_be_triggered_manually(self):
+        self.assertIn("  schedule:", self.workflow)
+        self.assertIn("  workflow_dispatch:", self.workflow)
 
     def test_shared_build_waits_for_the_retained_contract_regression(self):
         contract = self.job("publication-contract")
