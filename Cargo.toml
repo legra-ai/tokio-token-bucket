@@ -1,7 +1,7 @@
 [package]
 name = "tokio-token-bucket"
-version = "0.1.1"
-description = "Bounded asynchronous rate limiting for Tokio tasks"
+version = "0.1.5"
+description = "A small token-bucket rate limiter for Tokio: start at most N operations per second, waiting instead of failing"
 authors = ["Jacobus Geluk <jacobus.geluk@dataroad.com>"]
 edition = "2024"
 rust-version = "1.89.0"
@@ -18,7 +18,7 @@ include = ["src/**", "tests/**", "build.rs", "Cargo.toml", "Cargo.lock", "README
 tokio = { version = "1", default-features = false, features = ["time"] }
 
 [dev-dependencies]
-tokio = { version = "1", default-features = false, features = ["macros", "rt", "test-util", "time"] }
+tokio = { version = "1", default-features = false, features = ["macros", "rt", "rt-multi-thread", "sync", "test-util", "time"] }
 
 [build-dependencies]
 rhusky = "2.0.1"

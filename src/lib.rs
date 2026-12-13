@@ -1,23 +1,44 @@
 #![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
 
-//! Bounded asynchronous rate limiting for Tokio tasks.
-//!
-//! [`TokenBucket`] gates the start of work at a configured rate. It contains
-//! no work queue and spawns no background task: callers await one permit
-//! immediately before starting one operation.
-
 use std::num::NonZeroU32;
 use std::time::Duration;
 
 use tokio::time::Instant;
 
-/// A bounded token bucket for asynchronous rate limiting.
+/// A rate limiter: it caps how many operations may start per second.
 ///
-/// The bucket starts full, allowing an initial burst up to its configured
-/// capacity. After that, one token becomes available at each rate interval,
-/// up to the capacity. The bucket stores only its counters and timestamps; it
-/// never stores waiting operations or payloads.
+/// The bucket holds permits. It starts full, at its burst capacity. Each
+/// call to [`acquire`](Self::acquire) takes one permit, and permits come back
+/// one at a time at the configured rate, never beyond the capacity. When the
+/// bucket is empty, [`acquire`](Self::acquire) waits for the next permit
+/// instead of failing.
+///
+/// Over any period of `t` seconds, at most `burst + rate × t` calls to
+/// [`acquire`](Self::acquire) return.
+///
+/// The bucket stores only its counters and timestamps. It keeps no queue,
+/// spawns no task and never holds the caller's work.
+///
+/// # Examples
+///
+/// ```
+/// use std::num::NonZeroU32;
+///
+/// use tokio_token_bucket::TokenBucket;
+///
+/// # #[tokio::main(flavor = "current_thread", start_paused = true)]
+/// # async fn main() {
+/// // At most 5 operations per second.
+/// let rate = NonZeroU32::new(5).expect("the rate is not zero");
+/// let mut bucket = TokenBucket::new(rate);
+///
+/// for _ in 0..10 {
+///     bucket.acquire().await;
+///     // Start one operation here.
+/// }
+/// # }
+/// ```
 pub struct TokenBucket {
     capacity: u32,
     refill_interval: Duration,
@@ -26,20 +47,43 @@ pub struct TokenBucket {
 }
 
 impl TokenBucket {
-    /// Creates a bucket whose burst capacity equals its per-second rate.
+    /// Creates a bucket that allows `permits_per_second` operations per
+    /// second, with a burst capacity equal to that rate.
     ///
-    /// The bucket starts full. For example, a rate of four permits per second
-    /// allows four immediate acquisitions, then spaces later acquisitions by
-    /// approximately 250 milliseconds.
+    /// The bucket starts full. A rate of four permits per second therefore
+    /// lets four calls to [`acquire`](Self::acquire) return at once, and then
+    /// lets one more return every 250 milliseconds.
+    ///
+    /// Use [`with_burst`](Self::with_burst) to allow a smaller or larger
+    /// burst than the rate.
     #[must_use]
     pub fn new(permits_per_second: NonZeroU32) -> Self {
         Self::with_burst(permits_per_second, permits_per_second)
     }
 
-    /// Creates a bucket with an independent sustained rate and burst capacity.
+    /// Creates a bucket whose rate and burst capacity are set separately.
     ///
-    /// `permits_per_second` controls how quickly tokens return. `burst_capacity`
-    /// controls the maximum number of immediately available permits.
+    /// `permits_per_second` is the steady pace: one permit comes back every
+    /// `1 / permits_per_second` seconds. `burst_capacity` is the size of the
+    /// bucket: the most permits it can hold, and so the most operations that
+    /// can start at the same instant. The bucket starts full.
+    ///
+    /// A burst capacity of 1 spaces operations evenly with no burst at all.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::num::NonZeroU32;
+    ///
+    /// use tokio_token_bucket::TokenBucket;
+    ///
+    /// // A steady 10 per second, but never more than 3 at the same instant.
+    /// let bucket = TokenBucket::with_burst(
+    ///     NonZeroU32::new(10).expect("the rate is not zero"),
+    ///     NonZeroU32::new(3).expect("the burst is not zero"),
+    /// );
+    /// # drop(bucket);
+    /// ```
     #[must_use]
     pub fn with_burst(permits_per_second: NonZeroU32, burst_capacity: NonZeroU32) -> Self {
         let rate = u64::from(permits_per_second.get());
@@ -52,10 +96,22 @@ impl TokenBucket {
         }
     }
 
-    /// Waits for and consumes one permit.
+    /// Takes one permit, waiting for it when the bucket is empty.
     ///
-    /// The future performs no allocation and does not enqueue work. If it is
-    /// cancelled while waiting, no permit is consumed.
+    /// Returns at once while a permit is available. Otherwise it sleeps until
+    /// the next permit comes back and then takes it. Call it immediately
+    /// before starting each operation that the limit applies to.
+    ///
+    /// Time is measured with Tokio's clock, so a paused test clock moved with
+    /// `tokio::time::advance` refills the bucket.
+    ///
+    /// The future allocates nothing and queues nothing.
+    ///
+    /// # Cancel safety
+    ///
+    /// This method is cancel safe. The permit is taken only at the moment the
+    /// future completes, so dropping it while it waits (in `tokio::select!`
+    /// or under `tokio::time::timeout`) spends no permit.
     pub async fn acquire(&mut self) {
         loop {
             let now = Instant::now();
