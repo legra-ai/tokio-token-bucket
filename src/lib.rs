@@ -127,6 +127,9 @@ impl TokenBucket {
 
     fn refill(&mut self, now: Instant) {
         if self.tokens >= self.capacity {
+            // A full bucket earns no credit: the next permit is due one whole
+            // interval after the bucket stops being full.
+            self.last_refill = now;
             return;
         }
 

@@ -34,3 +34,33 @@ async fn cancelled_wait_does_not_spend_a_future_permit() {
             .is_ok()
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn idle_time_on_a_full_bucket_earns_no_extra_permit() {
+    let rate = NonZeroU32::new(2).expect("nonzero rate");
+    let mut bucket = TokenBucket::new(rate);
+    tokio::time::advance(Duration::from_secs(10)).await;
+
+    bucket.acquire().await;
+    bucket.acquire().await;
+
+    assert!(
+        tokio::time::timeout(Duration::ZERO, bucket.acquire())
+            .await
+            .is_err(),
+        "a burst of two must not grant a third immediate permit"
+    );
+    tokio::time::advance(Duration::from_millis(499)).await;
+    assert!(
+        tokio::time::timeout(Duration::ZERO, bucket.acquire())
+            .await
+            .is_err(),
+        "the next permit is due one full interval after the bucket stopped being full"
+    );
+    tokio::time::advance(Duration::from_millis(1)).await;
+    assert!(
+        tokio::time::timeout(Duration::ZERO, bucket.acquire())
+            .await
+            .is_ok()
+    );
+}
