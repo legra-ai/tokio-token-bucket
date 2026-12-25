@@ -262,7 +262,7 @@ dependencies = [
 
 [[package]]
 name = "tokio-token-bucket"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "rhusky",
  "tokio",
