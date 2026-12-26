@@ -1,6 +1,6 @@
 [package]
 name = "tokio-token-bucket"
-version = "0.1.15"
+version = "0.1.16"
 description = "A small token-bucket rate limiter for Tokio: start at most N operations per second, waiting instead of failing"
 authors = ["Jacobus Geluk <jacobus.geluk@dataroad.com>"]
 edition = "2024"
